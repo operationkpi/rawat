@@ -20,11 +20,11 @@ const TAB = {
   driver: { tab: 'Driver', key: 'nama', f: { nama: 'Nama driver', nip: 'Nomor induk', cabang: 'Cabang', jsim: 'Jenis SIM', nosim: 'Nomor SIM', sim: 'SIM sampai|d', status: 'Status' } },
   riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km)|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
-  servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai' } },
+  servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai', elf: 'Standar Isuzu Elf (NLR, NMR)', traga: 'Standar Isuzu Traga', l300: 'Standar Mitsubishi L300', gran: 'Standar Daihatsu Gran Max' } },
   sparepart: { tab: 'Sparepart', key: 'nama', f: { nama: 'Nama sparepart', cocok: 'Untuk', satuan: 'Satuan', harga: 'Harga (Rp)|n', stok: 'Stok|n', min: 'Stok minimal|n' } },
   bengkel: { tab: 'Bengkel', key: 'nama', f: { nama: 'Nama bengkel', cabang: 'Cabang', layanan: 'Layanan', kontak: 'Kontak' } },
   cabang: { tab: 'Cabang', key: 'kode', f: { kode: 'Kode', nama: 'Nama cabang', alamat: 'Alamat', pic: 'Penanggung jawab' } },
-  last: { tab: 'Servis Terakhir', key: '', f: { tgl: 'Tanggal|d', plat: 'Armada', unit: 'Unit service', km: 'Odometer (km)|n' } }
+  last: { tab: 'Servis Terakhir', key: '', f: { tgl: 'Tanggal|d', plat: 'Armada', unit: 'Unit service', km: 'Odometer (km) Masuk|n' } }
 };
 // bila kunci diganti, isi tab lain yang memakainya ikut diganti
 const REFS = {
@@ -48,7 +48,9 @@ function open_(t) {
   if (!sh) throw new Error('Tab "' + d.tab + '" tidak ditemukan.');
   const all = sh.getDataRange().getValues(), head = all[0].map(h => String(h).trim()), col = {}, typ = {};
   Object.keys(d.f).forEach(k => {
-    const p = d.f[k].split('|'), i = head.indexOf(p[0]);
+    const p = d.f[k].split('|');
+    let i = head.indexOf(p[0]);
+    if (i < 0 && p[0] === 'Odometer (km) Masuk') i = head.indexOf('Odometer (km)'); // judul lama
     if (i < 0 && (k === d.key || k === 'k' || k === 'plat')) throw new Error('Kolom "' + p[0] + '" tidak ada di tab ' + d.tab + '.');
     if (i >= 0) col[k] = i; // kolom lain yang dihapus dari sheet dibaca kosong
     typ[k] = p[1] || 't';
