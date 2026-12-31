@@ -21,7 +21,7 @@ const TAB = {
   riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', unit: 'Unit service', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km) Masuk Service|n', balik: 'Odometer (km) Kembali Service|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
   km: { tab: 'Update KM', key: 'id', pre: 'KM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', odo: 'Odometer (km)|n' } },
-  aksi: { tab: 'Accident', key: 'id', pre: 'AK-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', lokasi: 'Lokasi', ket: 'Kronologi', rusak: 'Kerusakan armada', rp: 'Nilai kerusakan (Rp)|n', korban: 'Kondisi korban', jml: 'Jumlah korban|n', kat: 'Kategori', status: 'Status', foto: 'Foto (link)' } },
+  aksi: { tab: 'Accident', key: 'id', pre: 'AK-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', drv: 'Nama driver', lokasi: 'Lokasi', ket: 'Kronologi', rusak: 'Kerusakan armada', rp: 'Nilai kerusakan (Rp)|n', korban: 'Kondisi korban', jml: 'Jumlah korban|n', kat: 'Kategori', status: 'Status', foto: 'Foto (link)', dok: 'Dokumen (link)' } },
   servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai', elf: 'Standar Isuzu Elf (NLR, NMR)', traga: 'Standar Isuzu Traga', l300: 'Standar Mitsubishi L300', gran: 'Standar Daihatsu Gran Max' } },
   sparepart: { tab: 'Sparepart', key: 'nama', f: { nama: 'Nama sparepart', cocok: 'Untuk', satuan: 'Satuan', harga: 'Harga (Rp)|n', stok: 'Stok|n', min: 'Stok minimal|n' } },
   bengkel: { tab: 'Bengkel', key: 'nama', f: { nama: 'Nama bengkel', cabang: 'Cabang', layanan: 'Layanan', kontak: 'Kontak' } },
@@ -29,7 +29,7 @@ const TAB = {
 };
 // bila kunci diganti, isi tab lain yang memakainya ikut diganti
 const REFS = {
-  kendaraan: [['riwayat', 'k'], ['temuan', 'k'], ['km', 'k'], ['aksi', 'k']], servis: [['riwayat', 'unit']],
+  kendaraan: [['riwayat', 'k'], ['temuan', 'k'], ['km', 'k'], ['aksi', 'k']], servis: [['riwayat', 'unit']], driver: [['aksi', 'drv']],
   cabang: [['kendaraan', 'cabang'], ['driver', 'cabang'], ['bengkel', 'cabang']], bengkel: [['riwayat', 'bengkel'], ['temuan', 'bengkel']]
 };
 
@@ -175,9 +175,11 @@ function one_(op, u, ids) {
       const kd = open_('kendaraan');
       if (!kd.rows.some(r => String(r[kd.col.plat]).trim() === o.k)) throw new Error('Kendaraan tidak dikenal.');
       if (!String(o.ket || '').trim() || !String(o.lokasi || '').trim()) throw new Error('Isi lokasi dan kronologi.');
+      if (!String(o.drv || '').trim()) throw new Error('Isi nama driver. Muat ulang halaman bila isiannya belum ada.');
       if (!/^20\d\d-\d\d-\d\d$/.test(o.tgl) || o.tgl > Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) throw new Error('Tanggal kejadian tidak valid.');
       if (!u.admin) { o.status = 'Baru'; if (!/^data:/.test(o.foto || '')) o.foto = ''; }
       if (/^data:/.test(o.foto || '')) o.foto = photo_(o.foto, 'Accident ' + o.k);
+      if (o.dok) o.dok = docs_(o.dok, 'Accident ' + o.k, u.admin);
     }
     if (x.d.pre) {
       const has = /^(RS|TM|KM|AK)-\d+$/.test(o.id || '') && !x.rows.some(r => String(r[x.col.id]).trim() === o.id);
@@ -189,6 +191,7 @@ function one_(op, u, ids) {
   const id = has_(ids, op.id) ? ids[op.id] : op.id, i = find_(x, id);
   if (op.del) return x.sh.deleteRow(i + 2);
   if (op.t === 'aksi' && op.set && /^data:/.test(op.set.foto || '')) op.set.foto = photo_(op.set.foto, 'Accident ' + id);
+  if (op.t === 'aksi' && op.set && op.set.dok) op.set.dok = docs_(op.set.dok, 'Accident ' + id, true);
   Object.keys(op.set || {}).forEach(k => {
     put_(x, i, k, op.set[k]);
     if (k === x.d.key) (REFS[op.t] || []).forEach(ref => {
@@ -205,7 +208,7 @@ function one_(op, u, ids) {
 function log_(email, ops) {
   let sh = ss_().getSheetByName('Log');
   if (!sh) sh = mkLog_();
-  const s = JSON.stringify(ops, (k, v) => k === 'foto' && /^data:/.test(v) ? '(foto)' : v);
+  const s = JSON.stringify(ops, (k, v) => k === 'foto' && /^data:/.test(v) ? '(foto)' : k === 'dok' ? String(v).replace(/data:[^\n]*/g, '(berkas)') : v);
   sh.appendRow([new Date(), email, s.slice(0, 5000)]);
 }
 
@@ -223,20 +226,45 @@ function photo_(url, plat) {
   const name = plat + ' ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmmss') + '.jpg';
   return folder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', name)).getUrl();
 }
+// dokumen accident: satu baris per berkas, "nama | isi atau link". Berkas disimpan privat di folder yang sama dengan foto
+const DOC = { pdf: 'JVBERi', doc: '0M8R4K', xls: '0M8R4K', docx: 'UEsD', xlsx: 'UEsD' }; // awal isi berkas yang benar
+function docs_(s, pre, admin) {
+  const rows = String(s).split('\n').filter(Boolean);
+  if (rows.length > 3) throw new Error('Paling banyak 3 dokumen.');
+  const list = rows.map(r => {
+    const i = r.lastIndexOf(' | '), name = r.slice(0, i).trim().slice(0, 90), v = r.slice(i + 3), ext = (/\.(\w+)$/.exec(name) || [])[1];
+    if (i < 1) throw new Error('Dokumen tidak valid.');
+    if (admin && /^https:\/\/(drive|docs)\.google\.com\/[\w\-\/?=&.]+$/.test(v)) return { name: name, url: v };
+    const b = v.slice(v.indexOf(',') + 1);
+    if (!/^data:;base64,/.test(v) || !has_(DOC, String(ext)) || b.indexOf(DOC[ext]) !== 0) throw new Error('Isi "' + name + '" bukan PDF, Word, atau Excel.');
+    if (b.length > 6800000) throw new Error('"' + name + '" lebih dari 5 MB.');
+    return { name: name, b: b };
+  });
+  return list.map(x => x.name + ' | ' + (x.url || folder_().createFile(Utilities.newBlob(Utilities.base64Decode(x.b), 'application/octet-stream', pre + ' ' + x.name)).getUrl())).join('\n');
+}
+function dok_(id, i, u) {
+  if (!u.admin) throw new Error('Dokumen hanya bisa dibuka admin.');
+  const o = read_(open_('aksi')).filter(t => t.id === String(id))[0];
+  const m = o && /\/d\/([\w-]+)|[?&]id=([\w-]+)/.exec(o.dok.split('\n').filter(Boolean)[Number(i)] || '');
+  if (!m) throw new Error('Dokumen tidak ditemukan.');
+  return Utilities.base64Encode(file_(m[1] || m[2]).getBlob().getBytes());
+}
+function file_(id) {
+  const f = DriveApp.getFileById(id), p = f.getParents(); let ok = false;
+  while (p.hasNext()) if (p.next().getId() === folder_().getId()) ok = true;
+  if (!ok) throw new Error('Berkas ini hanya bisa dibuka dari sheet.');
+  return f;
+}
 // foto tetap privat di Drive; hanya foto yang tercatat di tab Temuan atau Accident yang dikirim ke web
 function foto_(id, u) {
   const o = read_(open_('temuan')).concat(u.admin ? read_(open_('aksi')) : []).filter(t => t.id === String(id))[0];
   const m = o && /\/d\/([\w-]+)|[?&]id=([\w-]+)/.exec(o.foto);
   if (!m) throw new Error('Foto tidak ditemukan.');
-  const f = DriveApp.getFileById(m[1] || m[2]);
-  const inFolder = f.getParents(); let ok = false;
-  while (inFolder.hasNext()) if (inFolder.next().getId() === folder_().getId()) ok = true;
-  if (!ok) throw new Error('Foto ini hanya bisa dibuka dari sheet.');
-  return 'data:image/jpeg;base64,' + Utilities.base64Encode(f.getBlob().getBytes());
+  return 'data:image/jpeg;base64,' + Utilities.base64Encode(file_(m[1] || m[2]).getBlob().getBytes());
 }
 
 /* ------------------------------------------------------------------ web */
-const API_FNS = { data: (a, u) => data_(u), save: (a, u) => save_(a[0], u), foto: (a, u) => foto_(a[0], u) };
+const API_FNS = { data: (a, u) => data_(u), save: (a, u) => save_(a[0], u), foto: (a, u) => foto_(a[0], u), dok: (a, u) => dok_(a[0], a[1], u) };
 function doGet() { return json_({ ok: true, app: 'Rawat.in' }); }
 function doPost(e) {
   let body, email;
