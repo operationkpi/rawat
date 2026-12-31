@@ -224,7 +224,7 @@ pengingat(){const a=allRem().filter(x=>!ui.rc||x.k.cabang==ui.rc),L=a.filter(x=>
  +standar()+jadwal()+batas()},
 riwayat(){const b0=S.riwayat.filter(r=>(!ui.rc||veh(r.k).cabang==ui.rc)&&(!ui.hj||r.jenis==ui.hj)&&(!ui.ht||r.tgl.startsWith(ui.ht))),L=b0.filter(r=>!ui.hk||r.k==ui.hk).sort((a,b)=>b.tgl.localeCompare(a.tgl)),tot=a=>a.reduce((t,r)=>t+ +r.biaya,0);
  const by=S.kendaraan.map(k=>[k,tot(b0.filter(r=>r.k==k.id)),b0.filter(r=>r.k==k.id).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...by.map(x=>x[1])),th=[...new Set(S.riwayat.map(r=>r.tgl.slice(0,4)))].sort().reverse();
- return head('Riwayat service','Semua service, penggantian, dan perbaikan tiap armada. Baris dengan unit service ikut menghitung pengingat.','<button class="btn" data-rw="">Tambah riwayat</button>')
+ return head('Riwayat service','Semua service, penggantian, dan perbaikan tiap armada. Baris dengan unit service ikut menghitung pengingat.','<button class="btn" data-rw="">Tambah kegiatan</button>')
  +`<div class="tools"><select id="hk" aria-label="Armada">${opt(S.kendaraan.map(k=>[k.id,k.plat]),ui.hk,'Semua armada')}</select><select id="hj" aria-label="Jenis kegiatan">${opt(JN,ui.hj,'Semua jenis')}</select><select id="ht" aria-label="Tahun">${opt(th,ui.ht,'Semua tahun')}</select><select id="rc3" data-rc aria-label="Cabang">${opt(cab(),ui.rc,'Semua cabang')}</select></div>
  <div class="duo rwd"><div class="panel"><p class="small" style="margin:0">Total biaya${ui.hk?' '+E(veh(ui.hk).plat):''}</p><p class="big">${rp(tot(L))}</p><p class="small" style="margin:0">${L.length} kegiatan${L.length?`, terakhir ${tg(L[0].tgl)}`:''}</p></div>
  <div class="panel"><h2 class="ph">Biaya per armada</h2>${by.map(([k,v,c])=>`<button class="hb hbtn" data-hk="${E(k.id)}" aria-pressed="${ui.hk==k.id}" title="${E(k.plat)}: ${rp(v)}, ${c} kegiatan"><span>${E(k.plat)}</span><i><u style="width:${v/mx*100}%;background:var(--blue);opacity:${ui.hk&&ui.hk!=k.id?.3:1}"></u></i><b>${rp(v)}</b></button>`).join('')||'<p class="small">Belum ada biaya untuk pilihan ini.</p>'}</div></div><div style="height:12px"></div>`
@@ -334,7 +334,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
  if(d.done){const t=S.temuan.find(t=>t.id==d.done);return rwOpen({title:'Perbaikan selesai',k:t.k,jenis:'Perbaikan',kerja:t.ket,cb:T=>{Object.assign(S.temuan.find(x=>x.id==d.done),{status:'Selesai',selesai:T})}})}
  if(d.ok){const[t,s,k]=d.ok.split('|');if(t=='servis'){const j=S.servis.find(x=>x.id==s);return rwOpen({title:E(j.nama),k,jenis:'Service',unit:j.nama,kerja:j.nama,need:1})}
   const o=veh(k);return dlg('Perpanjangan selesai',`<p class="small">${E(o.plat)}. Isi masa berlaku baru sesuai dokumen.</p>${fld('xt','Berlaku sampai','date','')}`,()=>{const T=val('xt');if(!T||left(T)<=0)return'Isi tanggal setelah hari ini.';mut('Masa berlaku diperbarui',()=>{veh(k)[s]=T})})}
- if('rw'in d)return rwOpen(d.rw?{id:d.rw,title:'Ubah riwayat'}:{title:'Tambah riwayat',k:ui.hk});
+ if('rw'in d)return rwOpen(d.rw?{id:d.rw,title:'Ubah kegiatan'}:{title:'Tambah kegiatan',k:ui.hk});
  if('pa'in d){RW.parts.push(['','']);$('#prs').innerHTML=prt();return void $(`[data-pn="${RW.parts.length-1}"]`).focus()}
  if(d.pd){RW.parts.splice(+d.pd,1);if(!RW.parts.length)RW.parts.push(['','']);return void($('#prs').innerHTML=prt())}
  if('drv'in d){ui.tab='driver';ui.q='';location.hash='master';return}
