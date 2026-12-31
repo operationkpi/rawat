@@ -18,17 +18,16 @@ const MAX_KM = 20000; // lompatan odometer terbesar yang diterima dari laporan t
 const TAB = {
   kendaraan: { tab: 'Kendaraan', key: 'plat', f: { plat: 'Nomor polisi', tipe: 'Tipe', cabang: 'Cabang', bentuk: 'Bentuk', odo: 'Odometer (km)|n', kir: 'KIR sampai|d', pajak: 'Pajak sampai|d', stnk: 'STNK sampai|d' } },
   driver: { tab: 'Driver', key: 'nama', f: { nama: 'Nama driver', nip: 'Nomor induk', cabang: 'Cabang', jsim: 'Jenis SIM', nosim: 'Nomor SIM', sim: 'SIM sampai|d', status: 'Status' } },
-  riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km)|n', sumber: 'Sumber biaya' } },
+  riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', unit: 'Unit service', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km) Masuk Service|n', balik: 'Odometer (km) Kembali Service|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
   servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai', elf: 'Standar Isuzu Elf (NLR, NMR)', traga: 'Standar Isuzu Traga', l300: 'Standar Mitsubishi L300', gran: 'Standar Daihatsu Gran Max' } },
   sparepart: { tab: 'Sparepart', key: 'nama', f: { nama: 'Nama sparepart', cocok: 'Untuk', satuan: 'Satuan', harga: 'Harga (Rp)|n', stok: 'Stok|n', min: 'Stok minimal|n' } },
   bengkel: { tab: 'Bengkel', key: 'nama', f: { nama: 'Nama bengkel', cabang: 'Cabang', layanan: 'Layanan', kontak: 'Kontak' } },
-  cabang: { tab: 'Cabang', key: 'kode', f: { kode: 'Kode', nama: 'Nama cabang', alamat: 'Alamat', pic: 'Penanggung jawab' } },
-  last: { tab: 'Servis Terakhir', key: '', f: { tgl: 'Tanggal|d', plat: 'Armada', unit: 'Unit service', km: 'Odometer (km) Masuk|n' } }
+  cabang: { tab: 'Cabang', key: 'kode', f: { kode: 'Kode', nama: 'Nama cabang', alamat: 'Alamat', pic: 'Penanggung jawab' } }
 };
 // bila kunci diganti, isi tab lain yang memakainya ikut diganti
 const REFS = {
-  kendaraan: [['riwayat', 'k'], ['temuan', 'k'], ['last', 'plat']], servis: [['last', 'unit']],
+  kendaraan: [['riwayat', 'k'], ['temuan', 'k']], servis: [['riwayat', 'unit']],
   cabang: [['kendaraan', 'cabang'], ['driver', 'cabang'], ['bengkel', 'cabang']], bengkel: [['riwayat', 'bengkel'], ['temuan', 'bengkel']]
 };
 
@@ -50,7 +49,7 @@ function open_(t) {
   Object.keys(d.f).forEach(k => {
     const p = d.f[k].split('|');
     let i = head.indexOf(p[0]);
-    if (i < 0 && p[0] === 'Odometer (km) Masuk') i = head.indexOf('Odometer (km)'); // judul lama
+    if (i < 0) i = head.indexOf(p[0].replace(' Service', '')); // judul tanpa kata Service
     if (i < 0 && (k === d.key || k === 'k' || k === 'plat')) throw new Error('Kolom "' + p[0] + '" tidak ada di tab ' + d.tab + '.');
     if (i >= 0) col[k] = i; // kolom lain yang dihapus dari sheet dibaca kosong
     typ[k] = p[1] || 't';
@@ -99,6 +98,8 @@ function data_(u) {
     lock_(() => { fillIds_('riwayat'); fillIds_('temuan'); SpreadsheetApp.flush(); });
     ['riwayat', 'temuan'].forEach(t => o[t] = read_(open_(t)));
   }
+  // untuk halaman versi lama yang masih terbuka
+  o.last = o.riwayat.filter(r => r.unit).map(r => ({ tgl: r.tgl, plat: r.k, unit: r.unit, km: r.odo }));
   if (!u.admin) o.driver = o.driver.map(d => ({ cabang: d.cabang, sim: d.sim, status: d.status })); // tanpa nama dan nomor SIM
   o.admin = u.admin;
   o.hari = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
@@ -138,6 +139,7 @@ function allowed_(op, u) {
 function save_(ops, u) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 60) throw new Error('Permintaan tidak valid.');
   ops.forEach(op => {
+    if (op && op.t === 'last') throw new Error('Halaman ini versi lama. Muat ulang halaman lalu coba lagi.');
     if (!op || !has_(TAB, op.t)) throw new Error('Permintaan tidak valid.');
     if (!allowed_(op, u)) throw new Error('Hanya admin yang bisa mengubah data ini.');
   });
@@ -165,14 +167,6 @@ function one_(op, u, ids) {
       ids[o.id] = id; o.id = id;
     } else if (x.d.key && x.rows.some(r => String(r[x.col[x.d.key]]).trim().toLowerCase() === String(o[x.d.key]).trim().toLowerCase())) throw new Error('"' + o[x.d.key] + '" sudah ada.');
     return add_(x, o);
-  }
-  if (op.t === 'last') { // batalkan catatan servis terakhir
-    const q = op.rm || {};
-    for (let i = x.rows.length - 1; i >= 0; i--) {
-      const r = x.rows[i];
-      if (out_(r[x.col.plat]) === q.plat && out_(r[x.col.unit]) === q.unit && out_(r[x.col.tgl], 'd') === q.tgl && (Number(r[x.col.km]) || 0) === (Number(q.km) || 0)) return x.sh.deleteRow(i + 2);
-    }
-    return;
   }
   const id = has_(ids, op.id) ? ids[op.id] : op.id, i = find_(x, id);
   if (op.del) return x.sh.deleteRow(i + 2);
