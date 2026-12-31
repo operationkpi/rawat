@@ -20,6 +20,7 @@ const TAB = {
   driver: { tab: 'Driver', key: 'nama', f: { nama: 'Nama driver', nip: 'Nomor induk', cabang: 'Cabang', jsim: 'Jenis SIM', nosim: 'Nomor SIM', sim: 'SIM sampai|d', status: 'Status' } },
   riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', unit: 'Unit service', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km) Masuk Service|n', balik: 'Odometer (km) Kembali Service|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
+  km: { tab: 'Update KM', key: 'id', pre: 'KM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', odo: 'Odometer (km)|n' } },
   servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai', elf: 'Standar Isuzu Elf (NLR, NMR)', traga: 'Standar Isuzu Traga', l300: 'Standar Mitsubishi L300', gran: 'Standar Daihatsu Gran Max' } },
   sparepart: { tab: 'Sparepart', key: 'nama', f: { nama: 'Nama sparepart', cocok: 'Untuk', satuan: 'Satuan', harga: 'Harga (Rp)|n', stok: 'Stok|n', min: 'Stok minimal|n' } },
   bengkel: { tab: 'Bengkel', key: 'nama', f: { nama: 'Nama bengkel', cabang: 'Cabang', layanan: 'Layanan', kontak: 'Kontak' } },
@@ -27,7 +28,7 @@ const TAB = {
 };
 // bila kunci diganti, isi tab lain yang memakainya ikut diganti
 const REFS = {
-  kendaraan: [['riwayat', 'k'], ['temuan', 'k']], servis: [['riwayat', 'unit']],
+  kendaraan: [['riwayat', 'k'], ['temuan', 'k'], ['km', 'k']], servis: [['riwayat', 'unit']],
   cabang: [['kendaraan', 'cabang'], ['driver', 'cabang'], ['bengkel', 'cabang']], bengkel: [['riwayat', 'bengkel'], ['temuan', 'bengkel']]
 };
 
@@ -95,12 +96,13 @@ function data_(u) {
     if (x.d.pre && x.rows.some(r => String(r[x.col.k]).trim() && !String(r[x.col.id]).trim())) miss = true;
   });
   if (miss) {
-    lock_(() => { fillIds_('riwayat'); fillIds_('temuan'); SpreadsheetApp.flush(); });
-    ['riwayat', 'temuan'].forEach(t => o[t] = read_(open_(t)));
+    lock_(() => { ['riwayat', 'temuan', 'km'].forEach(fillIds_); SpreadsheetApp.flush(); });
+    ['riwayat', 'temuan', 'km'].forEach(t => o[t] = read_(open_(t)));
   }
   // untuk halaman versi lama yang masih terbuka
   o.last = o.riwayat.filter(r => r.unit).map(r => ({ tgl: r.tgl, plat: r.k, unit: r.unit, km: r.odo }));
   if (!u.admin) o.driver = o.driver.map(d => ({ cabang: d.cabang, sim: d.sim, status: d.status })); // tanpa nama dan nomor SIM
+  o.km = o.km.slice(-600); // cukup untuk menghitung rata-rata km per hari
   o.admin = u.admin;
   o.hari = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   return o;
@@ -130,10 +132,10 @@ function add_(x, o) {
   if (i + 2 > x.sh.getMaxRows()) x.sh.insertRowAfter(x.sh.getMaxRows());
   Object.keys(o).forEach(k => { if (o[k] !== '' && o[k] !== null) put_(x, i, k, o[k]); });
 }
-// laporan dari akun biasa: hanya temuan baru dan kenaikan odometer
+// laporan dari akun biasa: hanya temuan baru, update km, dan kenaikan odometer
 function allowed_(op, u) {
   if (u.admin) return true;
-  if (op.t === 'temuan' && op.add) return true;
+  if ((op.t === 'temuan' || op.t === 'km') && op.add) return true;
   return op.t === 'kendaraan' && op.max && Object.keys(op.max).join() === 'odo' && !op.set && !op.del;
 }
 function save_(ops, u) {
@@ -161,8 +163,14 @@ function one_(op, u, ids) {
       if (!u.admin) { o.status = 'Baru'; o.tgl = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); delete o.selesai; delete o.bengkel; delete o.jadwal; if (!/^data:/.test(o.foto || '')) o.foto = ''; }
       if (/^data:/.test(o.foto || '')) o.foto = photo_(o.foto, o.k);
     }
+    if (op.t === 'km') {
+      const kd = open_('kendaraan'), r = kd.rows.filter(r => String(r[kd.col.plat]).trim() === o.k)[0], v = Number(o.odo);
+      if (!r) throw new Error('Kendaraan tidak dikenal.');
+      if (!(v > 0) || v > (Number(r[kd.col.odo]) || 0)) throw new Error('Odometer tidak cocok dengan data kendaraan. Muat ulang halaman.');
+      if (!u.admin) o.tgl = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    }
     if (x.d.pre) {
-      const has = /^(RS|TM)-\d+$/.test(o.id || '') && !x.rows.some(r => String(r[x.col.id]).trim() === o.id);
+      const has = /^(RS|TM|KM)-\d+$/.test(o.id || '') && !x.rows.some(r => String(r[x.col.id]).trim() === o.id);
       const id = has && u.admin ? o.id : idStr_(x, maxId_(x) + 1);
       ids[o.id] = id; o.id = id;
     } else if (x.d.key && x.rows.some(r => String(r[x.col[x.d.key]]).trim().toLowerCase() === String(o[x.d.key]).trim().toLowerCase())) throw new Error('"' + o[x.d.key] + '" sudah ada.');
