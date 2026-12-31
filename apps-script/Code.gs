@@ -8,8 +8,8 @@
  * 3. Jalankan fungsi setup, izinkan akses. Tab Users dan Log dibuat bila belum ada.
  * 4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *
- * Setiap permintaan wajib membawa login Google. Semua akun Google boleh melihat data armada, melapor temuan dan aksiden.
- * Daftar aksiden, nama driver, SIM, dan perubahan data lain hanya untuk Admin (tab Users; pemilik script selalu Admin).
+ * Setiap permintaan wajib membawa login Google. Semua akun Google boleh melihat data armada, melapor temuan dan accident.
+ * Daftar accident, nama driver, SIM, dan perubahan data lain hanya untuk Admin (tab Users; pemilik script selalu Admin).
  */
 const TZ = 'Asia/Jakarta';
 const MAX_KM = 20000; // lompatan odometer terbesar yang diterima dari laporan temuan
@@ -21,7 +21,7 @@ const TAB = {
   riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', unit: 'Unit service', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km) Masuk Service|n', balik: 'Odometer (km) Kembali Service|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
   km: { tab: 'Update KM', key: 'id', pre: 'KM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', odo: 'Odometer (km)|n' } },
-  aksi: { tab: 'Aksiden', key: 'id', pre: 'AK-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', lokasi: 'Lokasi', ket: 'Kronologi', rusak: 'Kerusakan armada', rp: 'Nilai kerusakan (Rp)|n', korban: 'Kondisi korban', jml: 'Jumlah korban|n', kat: 'Kategori', status: 'Status', foto: 'Foto (link)' } },
+  aksi: { tab: 'Accident', key: 'id', pre: 'AK-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', lokasi: 'Lokasi', ket: 'Kronologi', rusak: 'Kerusakan armada', rp: 'Nilai kerusakan (Rp)|n', korban: 'Kondisi korban', jml: 'Jumlah korban|n', kat: 'Kategori', status: 'Status', foto: 'Foto (link)' } },
   servis: { tab: 'Unit Service', key: 'nama', f: { nama: 'Unit service', km: 'Setiap (km)|n', hari: 'Atau setiap (hari)|n', sni: 'SNI untuk barang yang dipakai', elf: 'Standar Isuzu Elf (NLR, NMR)', traga: 'Standar Isuzu Traga', l300: 'Standar Mitsubishi L300', gran: 'Standar Daihatsu Gran Max' } },
   sparepart: { tab: 'Sparepart', key: 'nama', f: { nama: 'Nama sparepart', cocok: 'Untuk', satuan: 'Satuan', harga: 'Harga (Rp)|n', stok: 'Stok|n', min: 'Stok minimal|n' } },
   bengkel: { tab: 'Bengkel', key: 'nama', f: { nama: 'Nama bengkel', cabang: 'Cabang', layanan: 'Layanan', kontak: 'Kontak' } },
@@ -45,7 +45,7 @@ function ss_() {
 function has_(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function open_(t) {
   if (!has_(TAB, t)) throw new Error('Data tidak dikenal.');
-  const d = TAB[t], sh = ss_().getSheetByName(d.tab);
+  const d = TAB[t], sh = ss_().getSheetByName(d.tab) || (t === 'aksi' ? ss_().getSheetByName('Aksiden') : null); // nama tab lama
   if (!sh) throw new Error('Tab "' + d.tab + '" tidak ditemukan.');
   const all = sh.getDataRange().getValues(), head = all[0].map(h => String(h).trim()), col = {}, typ = {};
   Object.keys(d.f).forEach(k => {
@@ -134,7 +134,7 @@ function add_(x, o) {
   if (i + 2 > x.sh.getMaxRows()) x.sh.insertRowAfter(x.sh.getMaxRows());
   Object.keys(o).forEach(k => { if (o[k] !== '' && o[k] !== null) put_(x, i, k, o[k]); });
 }
-// laporan dari akun biasa: hanya temuan baru, aksiden baru, update km, dan kenaikan odometer
+// laporan dari akun biasa: hanya temuan baru, accident baru, update km, dan kenaikan odometer
 function allowed_(op, u) {
   if (u.admin) return true;
   if ((op.t === 'temuan' || op.t === 'km' || op.t === 'aksi') && op.add) return true;
@@ -177,7 +177,7 @@ function one_(op, u, ids) {
       if (!String(o.ket || '').trim() || !String(o.lokasi || '').trim()) throw new Error('Isi lokasi dan kronologi.');
       if (!/^20\d\d-\d\d-\d\d$/.test(o.tgl) || o.tgl > Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) throw new Error('Tanggal kejadian tidak valid.');
       if (!u.admin) { o.status = 'Baru'; if (!/^data:/.test(o.foto || '')) o.foto = ''; }
-      if (/^data:/.test(o.foto || '')) o.foto = photo_(o.foto, 'Aksiden ' + o.k);
+      if (/^data:/.test(o.foto || '')) o.foto = photo_(o.foto, 'Accident ' + o.k);
     }
     if (x.d.pre) {
       const has = /^(RS|TM|KM|AK)-\d+$/.test(o.id || '') && !x.rows.some(r => String(r[x.col.id]).trim() === o.id);
@@ -188,7 +188,7 @@ function one_(op, u, ids) {
   }
   const id = has_(ids, op.id) ? ids[op.id] : op.id, i = find_(x, id);
   if (op.del) return x.sh.deleteRow(i + 2);
-  if (op.t === 'aksi' && op.set && /^data:/.test(op.set.foto || '')) op.set.foto = photo_(op.set.foto, 'Aksiden ' + id);
+  if (op.t === 'aksi' && op.set && /^data:/.test(op.set.foto || '')) op.set.foto = photo_(op.set.foto, 'Accident ' + id);
   Object.keys(op.set || {}).forEach(k => {
     put_(x, i, k, op.set[k]);
     if (k === x.d.key) (REFS[op.t] || []).forEach(ref => {
@@ -223,7 +223,7 @@ function photo_(url, plat) {
   const name = plat + ' ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmmss') + '.jpg';
   return folder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', name)).getUrl();
 }
-// foto tetap privat di Drive; hanya foto yang tercatat di tab Temuan atau Aksiden yang dikirim ke web
+// foto tetap privat di Drive; hanya foto yang tercatat di tab Temuan atau Accident yang dikirim ke web
 function foto_(id, u) {
   const o = read_(open_('temuan')).concat(u.admin ? read_(open_('aksi')) : []).filter(t => t.id === String(id))[0];
   const m = o && /\/d\/([\w-]+)|[?&]id=([\w-]+)/.exec(o.foto);
