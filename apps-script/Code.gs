@@ -16,7 +16,7 @@ const MAX_KM = 20000; // lompatan odometer terbesar yang diterima dari laporan t
 
 // kolom web -> judul kolom di sheet. d = tanggal, n = angka, t = teks
 const TAB = {
-  kendaraan: { tab: 'Kendaraan', key: 'plat', f: { plat: 'Nomor polisi', tipe: 'Tipe', cabang: 'Cabang', bentuk: 'Bentuk', odo: 'Odometer (km)|n', kir: 'KIR sampai|d', pajak: 'Pajak sampai|d', stnk: 'STNK sampai|d' } },
+  kendaraan: { tab: 'Kendaraan', key: 'plat', f: { plat: 'Nomor polisi', tipe: 'Tipe', cabang: 'Cabang', bentuk: 'Bentuk', odo: 'Odometer (km)|n', kir: 'KIR sampai|d', pajak: 'Pajak sampai|d', stnk: 'STNK sampai|d', st: 'Status', stgl: 'Status sejak|d', sest: 'Perkiraan selesai|d', sket: 'Catatan status' } },
   driver: { tab: 'Driver', key: 'nama', f: { nama: 'Nama driver', nip: 'Nomor induk', cabang: 'Cabang', jsim: 'Jenis SIM', nosim: 'Nomor SIM', sim: 'SIM sampai|d', status: 'Status' } },
   riwayat: { tab: 'Riwayat Service', key: 'id', pre: 'RS-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', unit: 'Unit service', jenis: 'Jenis kegiatan', parts: 'Sparepart yang diganti', biaya: 'Biaya (Rp)|n', bengkel: 'Bengkel/Vendor', kerja: 'Kegiatan', odo: 'Odometer (km) Masuk Service|n', balik: 'Odometer (km) Kembali Service|n', sumber: 'Sumber biaya' } },
   temuan: { tab: 'Temuan', key: 'id', pre: 'TM-', f: { id: 'ID', tgl: 'Tanggal|d', k: 'Armada', item: 'Bagian', ket: 'Keterangan', berat: 'Tingkat', status: 'Status', selesai: 'Tanggal selesai|d', foto: 'Foto (link)', bengkel: 'Bengkel', jadwal: 'Tanggal jadwal|d' } },
